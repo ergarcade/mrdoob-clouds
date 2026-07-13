@@ -1,4 +1,15 @@
-var PM5 = new Monitor();
+let pm5Settings = { transport: 'Bluetooth' };
+let pm5 = null;
+
+function buildPm5() {
+    return pm5Settings.transport === 'Mock'
+        ? new PM5Mock({
+            loadSamples: () => csvSource.loadFromUrl('pm5-base/lib/mock-data/concept2-result-44214428.csv'),
+            emulate: 'ble',
+            loop: true,
+        })
+        : new PM5();
+}
 
 let messagePM5 = function(o) {
     if (o.data.hasOwnProperty('currentPace')) {
@@ -11,41 +22,30 @@ function disconnectPM5() {
     let b = { add: connectPM5 };
     buttonState.object = b;
 
-    PM5.disconnect();
-    PM5 = new Monitor();
+    pm5.disconnect();
 }
 
 function connectPM5() {
-     PM5.connect()
-     .then(() => {
-         buttonState.name('Disconnect PM5');
-         let b = { add: disconnectPM5 };
-         buttonState.object = b;
-
-         return PM5.addEventListener('multiplexed-information', messagePM5)
-         .then(() => {
-             return PM5.addEventListener('disconnect', disconnectPM5);
-         })
-         .catch(error => {
-             console.log(error);
-         });
-     })
-     .catch(error => {
-         console.log(error);
-     });
+    pm5 = buildPm5();
+    pm5.addEventListener('multiplexed-information', messagePM5);
+    pm5.addEventListener('disconnected', disconnectPM5);
+    pm5.connect()
+        .then(() => {
+            buttonState.name('Disconnect PM5');
+            buttonState.object = { add: disconnectPM5 };
+        })
+        .catch(error => {
+            console.log(error);
+        });
 }
 
 function startGUI() {
     var gui = new dat.GUI({ width: 300 });
     let concept2Folder = gui.addFolder('Concept2');
+    concept2Folder.add(pm5Settings, 'transport', ['Bluetooth', 'Mock']);
     let connectPM5Button = { add: connectPM5 };
     buttonState = concept2Folder.add(connectPM5Button, 'add').name('Connect PM5');
     concept2Folder.open();
 }
 
-if (!navigator.bluetooth) {
-    alert("Your browser does not support Web Bluetooth! " +
-        "This application only runs on Chrome on the desktop.");
-} else {
-    startGUI();
-}
+startGUI();
