@@ -27,6 +27,20 @@ jobs:
           rsync -a --exclude='.git' --exclude='.github' --exclude='pm5-base' . _site/
           mkdir -p _site/pm5-base
           cp -r pm5-base/lib _site/pm5-base/lib
+      # Fails the deploy if the page asks for a file the site doesn't have:
+      # every local src/href in index.html, and every quoted path (with a /)
+      # to a .js/.css/.csv/.json/image file in the app's own scripts.
+      - name: Check every file the page loads is in the site
+        working-directory: _site
+        run: |
+          refs=$( { { grep -oE '(src|href)="[^"#?:]+"' index.html || true; } | sed -E 's/^[a-z]+="//; s/"$//'
+                    { grep -ohE "'[^' :]+/[^' ]+\.(js|css|csv|json|png|svg|jpg|webp|woff2?)'" *.js || true; } | tr -d "'"; } | sort -u )
+          missing=0
+          for f in $refs; do
+            [ -f "$f" ] || { echo "::error::Missing from site: $f"; missing=1; }
+          done
+          [ "$missing" = 1 ] || echo "All $(echo "$refs" | wc -l | tr -d ' ') referenced files present."
+          exit $missing
       - uses: actions/upload-pages-artifact@v5.0.0
 
   deploy:
